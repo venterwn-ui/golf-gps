@@ -6,6 +6,7 @@ const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
 async function overpass(query) {
@@ -13,7 +14,7 @@ async function overpass(query) {
   for (const url of OVERPASS) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 30000);
+      const t = setTimeout(() => ctrl.abort(), 20000);
       const res = await fetch(url, {
         method: 'POST',
         body: 'data=' + encodeURIComponent(query),
@@ -32,8 +33,26 @@ async function overpass(query) {
 
 const geomToPts = (g) => (g || []).map((p) => ({ lat: p.lat, lon: p.lon }));
 
-/** Golf courses within radius (m) of a point, sorted by distance. */
+/** Golf courses within radius (m) of a point, sorted by distance.
+ *  Uses Overpass; if that is down or finds nothing, falls back to Nominatim. */
 export async function findCourses(center, radius = 25000) {
+  let list = [];
+  try {
+    list = await findCoursesOverpass(center, radius);
+  } catch (e) {
+    console.warn('Overpass course search failed, trying Nominatim', e);
+  }
+  if (!list.length) {
+    try {
+      list = await findCoursesNominatim(center, radius);
+    } catch (e) {
+      if (!list.length) throw e;
+    }
+  }
+  return list;
+}
+
+async function findCoursesOverpass(center, radius) {
   const q = `[out:json][timeout:25];
 (way["leisure"="golf_course"](around:${radius},${center.lat},${center.lon});
  relation["leisure"="golf_course"](around:${radius},${center.lat},${center.lon}););
@@ -65,6 +84,29 @@ out tags center bb;`;
     .sort((a, b) => a.dist - b.dist);
 }
 
+async function findCoursesNominatim(center, radius) {
+  const dLat = radius / 111195;
+  const dLon = dLat / Math.cos((center.lat * Math.PI) / 180);
+  const vb = [center.lon - dLon, center.lat + dLat, center.lon + dLon, center.lat - dLat].map((v) => v.toFixed(4)).join(',');
+  const data = await nominatim(`search?format=json&limit=40&addressdetails=1&q=golf+course&viewbox=${vb}&bounded=1`);
+  return data
+    .filter((r) => r.type === 'golf_course' && (r.osm_type === 'way' || r.osm_type === 'relation'))
+    .map((r) => {
+      const a = r.address || {};
+      const c = { lat: Number(r.lat), lon: Number(r.lon) };
+      const bb = r.boundingbox.map(Number);
+      return {
+        key: `${r.osm_type}/${r.osm_id}`, type: r.osm_type, id: r.osm_id,
+        name: r.name || 'Unnamed golf course',
+        holesTag: null, par: null, phone: null, website: null,
+        town: a.town || a.village || a.suburb || a.city || null,
+        center: c, bounds: [[bb[0], bb[2]], [bb[1], bb[3]]],
+        dist: distance(center, c),
+      };
+    })
+    .sort((a, b) => a.dist - b.dist);
+}
+
 /** Load holes, greens, tees and hazards for one course. Cached in localStorage. */
 export async function loadCourse(course, { force = false } = {}) {
   const ck = 'course:' + course.key;
@@ -85,7 +127,16 @@ ${course.type === 'relation' ? 'rel' : 'way'}(${course.id})->.c;
  node["golf"="pin"](${bbox});
  way["natural"="water"](${bbox}););
 out geom;`;
-  const data = await overpass(q);
+  let data;
+  try {
+    data = await overpass(q);
+  } catch (e) {
+    // Map server busy/unreachable: open the course anyway (greens can be set by tapping).
+    console.warn('Overpass course load failed', e);
+    const stale = cacheGet(ck); // any age
+    if (stale) return stale;
+    return { ...parseCourse(course, []), loadFailed: true };
+  }
   const parsed = parseCourse(course, data.elements);
   cacheSet(ck, parsed);
   return parsed;
@@ -186,12 +237,36 @@ export function parseCourse(course, elements) {
   };
 }
 
-/** Free-text place / course search. */
-export async function searchPlaces(q) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error('Search failed');
-  const data = await res.json();
+// Nominatim allows at most 1 request per second.
+let nomLast = 0;
+async function nominatim(path) {
+  const wait = nomLast + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  nomLast = Date.now();
+  const res = await fetch('https://nominatim.openstreetmap.org/' + path, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error('Nominatim ' + res.status);
+  return res.json();
+}
+
+/** Country code (e.g. "za") for a point; cached. */
+export async function countryAt(p) {
+  const cached = cacheGet('country');
+  if (cached) return cached;
+  try {
+    const r = await nominatim(`reverse?format=json&zoom=3&lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`);
+    const cc = r.address?.country_code;
+    if (cc) cacheSet('country', cc);
+    return cc || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Free-text place / course search. Prefers results in `country` (e.g. "za"), then worldwide. */
+export async function searchPlaces(q, country = 'za') {
+  const base = `search?format=json&limit=8&addressdetails=1&q=${encodeURIComponent(q)}`;
+  let data = country ? await nominatim(base + '&countrycodes=' + country) : [];
+  if (!data.length) data = await nominatim(base);
   return data.map((r) => ({
     name: r.name || r.display_name.split(',')[0],
     label: r.display_name,

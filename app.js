@@ -1,5 +1,5 @@
 import { distance, bearing, frontBack, nearestOnRing, fmtDist, pointInPolygon } from './geo.js';
-import { findCourses, loadCourse, searchPlaces } from './osm.js';
+import { findCourses, loadCourse, searchPlaces, countryAt } from './osm.js';
 import { getWind, relativeWind, compass, weatherText } from './weather.js';
 import { getElevations, getElevation, playsLike, elevLabel } from './elevation.js';
 import {
@@ -94,6 +94,7 @@ function onFix(pos) {
   cacheSet('lastpos', { lat: S.me.lat, lon: S.me.lon });
   if (firstFix) {
     firstFix = false;
+    countryAt(S.me).then((cc) => { if (cc) S.country = cc; });
     if (S.view === 'picker') {
       map.setView([S.me.lat, S.me.lon], 12);
       loadNearby({ lat: S.me.lat, lon: S.me.lon });
@@ -167,7 +168,7 @@ async function doSearch() {
   setTimeout(() => (searching = false), 1100); // max ~1 request per second
   const ul = $('search-results');
   try {
-    const res = await searchPlaces(q);
+    const res = await searchPlaces(q, S.country || 'za');
     ul.innerHTML = '';
     if (!res.length) ul.innerHTML = '<li>No results</li>';
     res.forEach((r) => {
@@ -261,7 +262,9 @@ async function openCourse(c) {
       if (d < 60 && d < best) { best = d; S.idx = i; }
     });
   }
-  if (!S.course.holes.length) {
+  if (course.loadFailed) {
+    toast('Hole data could not be downloaded (map server busy). Try ⋯ → Reload course data in a minute, or set greens by tapping.', 7000);
+  } else if (!S.course.holes.length) {
     toast('No holes mapped for this course yet. Use ⋯ → “Set green” on each hole – it’s saved for next time.', 6000);
   }
   acquireWakeLock();
@@ -655,7 +658,9 @@ $('btn-reload').onclick = async () => {
   toast('Reloading course…', 8000);
   try {
     const c = recentCourses().find((r) => r.key === S.course.key) || S.course;
-    S.course = await loadCourse(c, { force: true });
+    const fresh = await loadCourse(c, { force: true });
+    if (fresh.loadFailed) { toast('Map server still busy – try again shortly'); return; }
+    S.course = fresh;
     buildHoles();
     showHole(Math.min(S.idx, S.holes.length - 1));
     loadCourseElevations();
