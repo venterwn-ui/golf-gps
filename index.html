@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0f3d24">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Golf GPS">
+  <title>Golf GPS</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- ============ COURSE PICKER ============ -->
+  <section id="picker" class="view">
+    <header class="topbar">
+      <form id="search-form" class="search" autocomplete="off">
+        <input id="search" type="search" placeholder="Search a town or golf course…" enterkeyhint="search">
+        <button type="submit" aria-label="Search">🔍</button>
+      </form>
+      <ul id="search-results" class="dropdown" hidden></ul>
+    </header>
+
+    <div class="map-buttons">
+      <button id="btn-locate" class="fab" title="My location" aria-label="My location">◎</button>
+      <button id="btn-layer-p" class="fab" title="Map / Satellite" aria-label="Toggle map layer">🗺</button>
+    </div>
+    <button id="btn-search-area" class="pill floating" hidden>Search this area</button>
+
+    <div class="sheet" id="course-sheet">
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <h2 id="course-list-title">Golf courses near you</h2>
+        <span id="course-status" class="muted"></span>
+      </div>
+      <ul id="course-list" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- ============ PLAY ============ -->
+  <section id="play" class="view" hidden>
+    <header class="topbar play-top">
+      <button id="btn-back" class="icon-btn" aria-label="Back to courses">‹</button>
+      <div class="titles">
+        <div id="course-name" class="course-name"></div>
+        <div id="hole-meta" class="hole-meta"></div>
+      </div>
+      <button id="btn-menu" class="icon-btn" aria-label="Menu">⋯</button>
+    </header>
+
+    <div id="tee-banner" class="banner" hidden></div>
+    <div id="setgreen-banner" class="banner warn" hidden>
+      Tap the centre of the green on the map <button id="btn-cancel-set" class="pill small">Cancel</button>
+    </div>
+
+    <div class="map-buttons play-buttons">
+      <button id="btn-follow" class="fab" title="Centre on me" aria-label="Centre on me">◎</button>
+      <button id="btn-fit" class="fab" title="Whole hole" aria-label="Show whole hole">⛳</button>
+      <button id="btn-layer" class="fab" title="Map / Satellite" aria-label="Toggle map layer">🗺</button>
+    </div>
+
+    <div class="hud">
+      <div class="dist-row">
+        <div class="dist small"><span class="lbl">Front</span><span id="d-front" class="val">–</span></div>
+        <div class="dist big"><span class="lbl">Centre</span><span id="d-center" class="val">–</span><span class="unit" id="unit-lbl">m</span></div>
+        <div class="dist small"><span class="lbl">Back</span><span id="d-back" class="val">–</span></div>
+      </div>
+      <div class="info-row">
+        <div class="chip" id="elev-chip"><span id="elev-txt">Elevation –</span></div>
+        <div class="chip plays"><span class="lbl">Plays like</span> <b id="plays-like">–</b></div>
+      </div>
+      <div class="info-row">
+        <div class="chip wind" id="wind-chip">
+          <svg id="wind-arrow" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2 L18 14 L13 12 L13 22 L11 22 L11 12 L6 14 Z" fill="currentColor"/></svg>
+          <div><b id="wind-speed">–</b> <span id="wind-desc" class="muted"></span></div>
+        </div>
+        <div class="chip" id="gps-chip"><span id="gps-txt">GPS…</span></div>
+      </div>
+      <details id="hazards-box">
+        <summary>Hazards &amp; hole info</summary>
+        <div id="hole-info" class="hole-info"></div>
+        <table id="hazards" class="hazards"></table>
+      </details>
+      <div class="hole-nav">
+        <button id="btn-prev" class="nav-btn" aria-label="Previous hole">‹ Prev</button>
+        <button id="btn-hole" class="nav-btn hole-num"><span id="hole-num">1</span></button>
+        <button id="btn-next" class="nav-btn" aria-label="Next hole">Next ›</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MENUS / DIALOGS ============ -->
+  <dialog id="menu">
+    <h3>Options</h3>
+    <label class="row"><span>Units</span>
+      <select id="opt-units"><option value="m">Metres</option><option value="yd">Yards</option></select>
+    </label>
+    <label class="row"><span>Include wind in “Plays like”</span><input type="checkbox" id="opt-wind"></label>
+    <button id="btn-setgreen" class="pill block">📍 Set / move green for this hole</button>
+    <button id="btn-cleargreen" class="pill block">Reset green to map data</button>
+    <button id="btn-reload" class="pill block">↻ Reload course data</button>
+    <div id="course-contact" class="muted small-text"></div>
+    <p class="muted small-text">Elevation uses ~90 m terrain data (Copernicus DEM) – treat “plays like” as a guide. Map data © OpenStreetMap contributors. Weather by Open-Meteo.</p>
+    <form method="dialog"><button class="pill block primary">Close</button></form>
+  </dialog>
+
+  <dialog id="hole-picker">
+    <h3>Select hole</h3>
+    <div id="hole-grid" class="hole-grid"></div>
+    <form method="dialog"><button class="pill block">Close</button></form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

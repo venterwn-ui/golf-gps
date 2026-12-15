@@ -1,0 +1,17 @@
+{
+  "name": "Golf GPS – Rangefinder",
+  "short_name": "Golf GPS",
+  "description": "Live GPS distances to the green, elevation, wind and hole info for golf courses near you.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f3d24",
+  "theme_color": "#0f3d24",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
