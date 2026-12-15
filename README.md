@@ -46,7 +46,7 @@ You can also improve the map for everyone by adding holes and greens at openstre
 GPS in the browser only works on a secure `https://` address, so the app needs hosting. GitHub Pages is free.
 
 1. Create a free account at github.com and make a new **public** repository, for example `golf-gps`.
-2. Upload everything in this `golf-gps` folder: `index.html`, `manifest.json`, `sw.js`, and the `css`, `js`, `icons` and `vendor` folders.
+2. Click **uploading an existing file**, select all the files in this folder and drag them in, then **Commit changes**.
 3. In the repository go to **Settings → Pages**, set **Source: Deploy from a branch**, choose **Branch: main / (root)**, and save.
 4. After a minute your app is at `https://<your-username>.github.io/golf-gps/`.
 5. Open that link on your phone:
@@ -64,15 +64,17 @@ npx http-server -p 8080
 Then open http://localhost:8080. Browsers allow location access on `localhost`.
 
 ## Files
+All files sit side by side in one folder (no subfolders), so they upload to GitHub in one drag.
 ```
 index.html        layout (course picker + play screen)
-css/style.css     mobile-first, high-contrast styling for sunlight
-js/app.js         app logic, GPS, map, screens
-js/geo.js         distance, bearing, front/back of green maths
-js/osm.js         course search and hole data (Overpass, Nominatim)
-js/weather.js     live wind, wind relative to the shot
-js/elevation.js   terrain elevation and "plays like"
-js/storage.js     settings, cache, your saved greens
+style.css         mobile-first, high-contrast styling for sunlight
+app.js            app logic, GPS, map, screens
+geo.js            distance, bearing, front/back of green maths
+osm.js            course search and hole data (Overpass, Nominatim)
+weather.js        live wind, wind relative to the shot
+elevation.js      terrain elevation and "plays like"
+storage.js        settings, cache, your saved greens
 sw.js             offline support
-vendor/leaflet    map library (bundled so it works offline)
+leaflet.js/.css   map library (bundled so it works offline)
+manifest.json, icon*.png, icon.svg   home-screen app settings and icons
 ```
